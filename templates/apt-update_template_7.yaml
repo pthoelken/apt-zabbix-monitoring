@@ -10,11 +10,56 @@ zabbix_export:
       groups:
         - name: Templates
       items:
+        - uuid: 92b1310997f44d4cb415b0a09d3e3519
+          name: "APT status (raw JSON)"
+          key: apt.status
+          delay: 300s
+          history: "0"
+          value_type: TEXT
+          timeout: 60s
+          description: "Single apt simulation run; all APT items are dependent on this. Unsupported = apt error, see item error message."
+          tags:
+            - tag: Application
+              value: APT
+        - uuid: e6195a86f33044198dc0ac59dc489cff
+          name: "Age of APT package lists"
+          type: DEPENDENT
+          key: apt.lists-age
+          delay: "0"
+          history: 90d
+          units: s
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.lists_age
+          master_item:
+            key: apt.status
+          tags:
+            - tag: Application
+              value: APT
+          triggers:
+            - uuid: e2bc4257621048698b2a7d01e0ac47ca
+              expression: "last(/Template App APT Updates/apt.lists-age)>2d"
+              name: "APT package lists on {HOST.NAME} not updated for {ITEM.LASTVALUE}"
+              priority: WARNING
+              description: "Update counters are based on outdated package lists. Check apt-daily.timer / apt-get update."
+            - uuid: 604e3b4681024f0289db44b2d417aee3
+              expression: "nodata(/Template App APT Updates/apt.lists-age,30m)=1"
+              name: "No APT update data from {HOST.NAME} for 30m"
+              priority: WARNING
+              description: "apt.status is failing (apt error, timeout or missing agent script). Update counts are stale."
         - uuid: d96f300355ec41dfbe2b96b49651cf90
           name: "Packages marked as removable"
+          type: DEPENDENT
           key: apt.autoremove
-          delay: 300s
+          delay: "0"
           history: 90d
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.autoremove
+          master_item:
+            key: apt.status
           tags:
             - tag: Application
               value: APT
@@ -26,9 +71,16 @@ zabbix_export:
               manual_close: "YES"
         - uuid: 9e656dc7f2f94e31b95140e105526bb3
           name: "Non-Critical Distribution Updates (incl. Kernel)"
+          type: DEPENDENT
           key: apt.dist-upgrade
-          delay: 300s
+          delay: "0"
           history: 90d
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.dist_upgrade
+          master_item:
+            key: apt.status
           tags:
             - tag: Application
               value: APT
@@ -40,9 +92,16 @@ zabbix_export:
               manual_close: "YES"
         - uuid: 2e6b9f855981498e9bbcc95658f8e55d
           name: "Reboot Required regarding apt System Updates"
+          type: DEPENDENT
           key: apt.reboot
-          delay: 300s
+          delay: "0"
           history: 90d
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.reboot
+          master_item:
+            key: apt.status
           tags:
             - tag: Application
               value: APT
@@ -54,9 +113,16 @@ zabbix_export:
               manual_close: "YES"
         - uuid: 7e25def970a84995b72a546bdb02c5c5
           name: "Security Updates"
+          type: DEPENDENT
           key: apt.security
-          delay: 300s
+          delay: "0"
           history: 90d
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.security
+          master_item:
+            key: apt.status
           tags:
             - tag: Application
               value: APT
@@ -68,9 +134,16 @@ zabbix_export:
               manual_close: "YES"
         - uuid: 61b656de95544835984db066a375465a
           name: "Non-Critical System Updates"
+          type: DEPENDENT
           key: apt.updates
-          delay: 300s
+          delay: "0"
           history: 90d
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.updates
+          master_item:
+            key: apt.status
           tags:
             - tag: Application
               value: APT

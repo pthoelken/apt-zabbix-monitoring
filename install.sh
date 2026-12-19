@@ -13,6 +13,8 @@ DEST_APT_DIR="/etc/apt/apt.conf.d"
 
 SRC_ZBX_REL="zabbix_agentd.d/apt-updates.conf"
 SRC_APT_REL="apt.conf.d/02periodic"
+SRC_SCRIPT_REL="scripts/apt-status.sh"
+DEST_SCRIPT="/etc/zabbix/scripts/apt-status.sh"
 
 # -------------------- Logging --------------------
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
@@ -30,14 +32,34 @@ command -v apt-get >/dev/null 2>&1 || abort "This script requires a Debian/apt-g
 [ -d "$DEST_APT_DIR" ] || abort "Missing destination path: $DEST_APT_DIR"
 ok "Destination paths exist."
 
-# -------------------- Ensure git is present --------------------
-if ! command -v git >/dev/null 2>&1; then
-  ok "git not found – installing silently."
-  DEBIAN_FRONTEND=noninteractive apt-get update -qq || abort "apt-get update failed."
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git || abort "Installing git failed."
-  ok "git installed."
+# -------------------- Ensure required packages --------------------
+# git: clone this repo. Reboot flag (/var/run/reboot-required) for apt.reboot:
+# Ubuntu ships it via update-notifier-common, Debian needs reboot-notifier.
+REQUIRED_PKGS="git"
+if grep -qiE '^(ID|ID_LIKE)=.*ubuntu' /etc/os-release 2>/dev/null; then
+  REQUIRED_PKGS="$REQUIRED_PKGS update-notifier-common"
 else
-  ok "git is present."
+  REQUIRED_PKGS="$REQUIRED_PKGS reboot-notifier"
+fi
+
+MISSING_PKGS=""
+for pkg in $REQUIRED_PKGS; do
+  [ "$(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null)" = "install ok installed" ] || MISSING_PKGS="$MISSING_PKGS $pkg"
+done
+
+if [ -n "$MISSING_PKGS" ]; then
+  # No answer (e.g. no terminal) counts as "no".
+  read -r -p "Required packages missing:$MISSING_PKGS. Install them now? [y/N] " answer || answer=""
+  case "$answer" in
+    [yYjJ]*) ;;
+    *) abort "Required packages not installed:$MISSING_PKGS. Aborting." ;;
+  esac
+  DEBIAN_FRONTEND=noninteractive apt-get update -qq || abort "apt-get update failed."
+  # shellcheck disable=SC2086 # one argument per package
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $MISSING_PKGS || abort "Installing$MISSING_PKGS failed."
+  ok "Installed:$MISSING_PKGS"
+else
+  ok "Required packages present: $REQUIRED_PKGS"
 fi
 
 # -------------------- Clone to /tmp --------------------
@@ -57,7 +79,15 @@ SRC_APT="$REPO_DIR/$SRC_APT_REL"
 
 [ -f "$SRC_ZBX" ] || abort "Source file missing in repo: $SRC_ZBX_REL"
 [ -f "$SRC_APT" ] || abort "Source file missing in repo: $SRC_APT_REL"
+[ -f "$REPO_DIR/$SRC_SCRIPT_REL" ] || abort "Source file missing in repo: $SRC_SCRIPT_REL"
 ok "Source files found."
+
+# -------------------- Install status script --------------------
+if install -D -m 0755 "$REPO_DIR/$SRC_SCRIPT_REL" "$DEST_SCRIPT"; then
+  ok "Copied: $SRC_SCRIPT_REL → $DEST_SCRIPT"
+else
+  abort "Copy failed: $SRC_SCRIPT_REL → $DEST_SCRIPT"
+fi
 
 # -------------------- Copy files --------------------
 # Use 'install' for clean copy and permissions

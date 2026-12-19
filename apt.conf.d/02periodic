@@ -1,3 +1,5 @@
 APT::Periodic::Enable "1";
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Download-Upgradeable-Packages "0";
+// Marks every successful `apt-get update` (periodic or manual); read by apt-status.sh as lists_age.
+APT::Update::Post-Invoke-Success { "touch /var/lib/apt/periodic/update-success-stamp 2>/dev/null || true"; };
